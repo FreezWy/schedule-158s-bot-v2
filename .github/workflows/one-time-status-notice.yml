@@ -1,0 +1,38 @@
+name: One-time schedule status notice
+
+on:
+  push:
+    branches:
+      - one-time-status-notice-20261223
+    paths:
+      - .github/workflows/one-time-status-notice.yml
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send requested notice to schedule topic
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          token = os.environ.get("BOT_TOKEN", "").strip()
+          if not token:
+              raise SystemExit("Bot credential is unavailable")
+          payload = {"chat_id": "-1003713510288", "message_thread_id": 44, "text": "Бот расписания остановлен."}
+          req = urllib.request.Request("https://api.telegram.org/bot" + token + "/sendMessage", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+          try:
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  result = json.load(response)
+          except (urllib.error.URLError, TimeoutError, ValueError):
+              raise SystemExit("Telegram request not confirmed; do not retry automatically")
+          msg = result.get("result", {})
+          if not result.get("ok") or str(msg.get("chat", {}).get("id")) != payload["chat_id"] or msg.get("message_thread_id") != 44 or msg.get("text") != payload["text"] or not msg.get("message_id"):
+              raise SystemExit("Telegram did not confirm delivery to the intended topic")
+          print("Delivered message ID:", msg["message_id"])
+          PY
