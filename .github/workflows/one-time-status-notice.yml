@@ -1,4 +1,4 @@
-name: One-time disconnect schedule bot from group 158s
+name: Verify group 158s bot membership
 
 on:
   push:
@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Leave the specified Telegram group
+      - name: Check membership without sending anything
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
@@ -42,11 +42,16 @@ jobs:
           if not me.get("ok") or not me.get("result", {}).get("is_bot"):
               raise SystemExit("Could not verify bot identity")
           member = call("getChatMember", {"chat_id": group, "user_id": me["result"]["id"]})
-          if member.get("ok") and member["result"]["status"] in ("left", "kicked"):
-              print("Confirmed: schedule bot is already outside the specified group.")
+          if member.get("ok"):
+              status = member.get("result", {}).get("status")
+              print("Membership status:", status if status in ("creator", "administrator", "member", "restricted", "left", "kicked") else "unknown")
           else:
-              result = call("leaveChat", {"chat_id": group})
-              if not result.get("ok") or result.get("result") is not True:
-                  raise SystemExit("Telegram did not confirm leaveChat, error code: " + str(result.get("error_code", "unknown")))
-              print("Confirmed: Telegram leaveChat returned true for the specified group.")
+              desc = str(member.get("description", "")).lower()
+              print("Membership check error:", member.get("error_code"))
+              if "not a member" in desc or "was kicked" in desc or "was removed" in desc:
+                  print("Confirmed: bot is not a member of the specified group.")
+              elif "chat not found" in desc:
+                  print("Chat not found / no access.")
+              else:
+                  print("Membership unconfirmed.")
           PY
