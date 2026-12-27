@@ -1,4 +1,4 @@
-name: One-time schedule status notice
+name: One-time disconnect schedule bot from group 158s
 
 on:
   push:
@@ -10,12 +10,12 @@ on:
 permissions: {}
 
 jobs:
-  notify:
+  disconnect:
     if: github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Send requested notice to schedule topic
+      - name: Leave the specified Telegram group
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
@@ -23,16 +23,30 @@ jobs:
           import json, os, urllib.request, urllib.error
           token = os.environ.get("BOT_TOKEN", "").strip()
           if not token:
-              raise SystemExit("Bot credential is unavailable")
-          payload = {"chat_id": "-1003713510288", "message_thread_id": 44, "text": "Бот расписания остановлен."}
-          req = urllib.request.Request("https://api.telegram.org/bot" + token + "/sendMessage", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-          try:
-              with urllib.request.urlopen(req, timeout=20) as response:
-                  result = json.load(response)
-          except (urllib.error.URLError, TimeoutError, ValueError):
-              raise SystemExit("Telegram request not confirmed; do not retry automatically")
-          msg = result.get("result", {})
-          if not result.get("ok") or str(msg.get("chat", {}).get("id")) != payload["chat_id"] or msg.get("message_thread_id") != 44 or msg.get("text") != payload["text"] or not msg.get("message_id"):
-              raise SystemExit("Telegram did not confirm delivery to the intended topic")
-          print("Delivered message ID:", msg["message_id"])
+              raise SystemExit("Bot credential unavailable")
+          group = "-1003713510288"
+          def call(method, payload):
+              req = urllib.request.Request("https://api.telegram.org/bot" + token + "/" + method, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      data = json.load(response)
+              except urllib.error.HTTPError as error:
+                  try:
+                      data = json.load(error)
+                  except (ValueError, OSError):
+                      raise SystemExit(method + ": unconfirmed HTTP response")
+              except (urllib.error.URLError, TimeoutError, ValueError):
+                  raise SystemExit(method + ": unconfirmed response; do not retry automatically")
+              return data
+          me = call("getMe", {})
+          if not me.get("ok") or not me.get("result", {}).get("is_bot"):
+              raise SystemExit("Could not verify bot identity")
+          member = call("getChatMember", {"chat_id": group, "user_id": me["result"]["id"]})
+          if member.get("ok") and member["result"]["status"] in ("left", "kicked"):
+              print("Confirmed: schedule bot is already outside the specified group.")
+          else:
+              result = call("leaveChat", {"chat_id": group})
+              if not result.get("ok") or result.get("result") is not True:
+                  raise SystemExit("Telegram did not confirm leaveChat, error code: " + str(result.get("error_code", "unknown")))
+              print("Confirmed: Telegram leaveChat returned true for the specified group.")
           PY
