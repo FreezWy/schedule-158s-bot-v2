@@ -8,9 +8,7 @@ on:
         required: false
         type: boolean
         default: true
-  schedule:
-    # Poll Telegram commands every 5 minutes. GitHub-hosted schedules can still be delayed.
-    - cron: "*/5 * * * *"
+  # Scheduled polling disabled at the owner's request on 2026-12-27.
 
 permissions:
   contents: write
@@ -21,6 +19,8 @@ concurrency:
 
 jobs:
   monitor:
+    # Keep the original workflow for easy restoration; do not run the bot.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
